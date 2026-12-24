@@ -1,0 +1,50 @@
+{
+  "name": "qontext-ts",
+  "version": "0.1.0",
+  "description": "Unofficial TypeScript client for the Qontext public API",
+  "type": "module",
+  "license": "MIT",
+  "author": "Muhammad Amin (https://aminmajid.com)",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/iamaminmajid/qontext-ts.git"
+  },
+  "keywords": [
+    "qontext",
+    "context",
+    "ai",
+    "sdk",
+    "unofficial"
+  ],
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=20.3"
+  },
+  "scripts": {
+    "generate": "openapi-typescript openapi.json -o src/generated.ts --default-non-nullable=false",
+    "spec:update": "curl -fsSL https://docs.qontext.ai/api-reference/public-api.json -o openapi.json && npm run generate",
+    "smoke": "node --env-file=.env scripts/smoke.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test test/*.test.ts",
+    "build": "tsc -p tsconfig.build.json",
+    "build:action": "esbuild action/main.ts --bundle --platform=node --target=node24 --format=cjs --outfile=action/dist/index.cjs",
+    "prepublishOnly": "npm run typecheck && npm test && npm run build"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "ajv": "^8.20.0",
+    "esbuild": "^0.28.2",
+    "openapi-typescript": "^7.13.0",
+    "typescript": "~5.9"
+  }
+}

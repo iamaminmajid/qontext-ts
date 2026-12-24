@@ -1,0 +1,37 @@
+name: Check for API changes
+on:
+  schedule:
+    - cron: '23 5 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+  issues: write
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm run spec:update
+      - name: Open an issue if the spec changed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if git diff --quiet; then echo "No changes"; exit 0; fi
+          { echo '```diff'; git diff src/generated.ts | head -c 200000; echo; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+          if npm run typecheck && npm test; then
+            status="The client still passes its checks against the new spec."
+          else
+            status="**The client no longer passes its checks against the new spec.**"
+          fi
+
+          title="Qontext's API spec changed"
+          open=$(gh issue list --state open --limit 200 --json title --jq '.[].title' | grep -cxF "$title" || true)
+          if [ "$open" != "0" ]; then echo "Issue already open"; exit 0; fi
+          gh issue create --title "$title" --body "$status
+
+          [See the diff]($RUN_URL). To update, run \`npm run spec:update\`."
