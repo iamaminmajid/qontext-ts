@@ -1,4 +1,14 @@
-node_modules
-/dist
-.env
+# Dependencies and builds. action/dist is committed on purpose: GitHub runs it directly.
+node_modules/
+/dist/
 *.tgz
+
+# Secrets
+.env
+.env.*
+!.env.example
+.npmrc
+
+# Logs and system files
+*.log
+.DS_Store
