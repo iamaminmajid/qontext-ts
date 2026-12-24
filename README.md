@@ -1,5 +1,9 @@
 # qontext-ts
 
+[![npm](https://img.shields.io/npm/v/qontext-ts)](https://www.npmjs.com/package/qontext-ts)
+[![CI](https://github.com/iamaminmajid/qontext-ts/actions/workflows/ci.yml/badge.svg)](https://github.com/iamaminmajid/qontext-ts/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/npm/l/qontext-ts)](https://github.com/iamaminmajid/qontext-ts/blob/main/LICENSE)
+
 A TypeScript client for the [Qontext](https://qontext.ai) API. Read, search and update your company context from code.
 
 Unofficial. Not affiliated with Qontext.
