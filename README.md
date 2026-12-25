@@ -1,6 +1,7 @@
 # TypeScript SDK for Qontext.ai (Unofficial)
 
 [![npm](https://img.shields.io/npm/v/qontext-ts)](https://www.npmjs.com/package/qontext-ts)
+[![downloads](https://img.shields.io/npm/dm/qontext-ts?style=flat-square&color=%23007a1f)](https://npmcharts.com/compare/qontext-ts)
 [![CI](https://github.com/iamaminmajid/qontext-ts/actions/workflows/ci.yml/badge.svg)](https://github.com/iamaminmajid/qontext-ts/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/npm/l/qontext-ts)](https://github.com/iamaminmajid/qontext-ts/blob/main/LICENSE)
 
