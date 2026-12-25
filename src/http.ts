@@ -1,4 +1,5 @@
 import { QontextApiError, QontextConnectionError, QontextError } from './errors.ts'
+import { parseRetryAfter, retryDelay, type Safety } from './retry.ts'
 
 export interface ClientOptions {
   /** Workspace API key. Defaults to `process.env.QONTEXT_API_KEY`. */
@@ -11,13 +12,6 @@ export interface ClientOptions {
   fetch?: typeof globalThis.fetch
 }
 
-/**
- * read:  no side effects, so any transient failure is retried.
- * keyed: a create with an Idempotency-Key. Always retried with the same key.
- * write: PUT, PATCH, DELETE. The API has no idempotency key for these, so never retried.
- */
-export type Safety = 'read' | 'keyed' | 'write'
-
 export interface RequestSpec {
   method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
   path: string
@@ -27,9 +21,6 @@ export interface RequestSpec {
   idempotencyKey?: string
   signal?: AbortSignal
 }
-
-/** If the API asks for a longer wait, the error goes to the caller instead of blocking. */
-const MAX_WAIT_MS = 60_000
 
 export class Http {
   readonly #apiKey: string
@@ -84,8 +75,9 @@ export class Http {
         text = await response.text()
       } catch (cause) {
         spec.signal?.throwIfAborted()
-        if (canRetry && spec.safety !== 'write') {
-          await sleep(backoff(attempt), spec.signal)
+        const wait = canRetry ? retryDelay(spec.safety, attempt) : undefined
+        if (wait !== undefined) {
+          await sleep(wait, spec.signal)
           continue
         }
         const reason = timeout.aborted ? `timed out after ${this.#timeoutMs}ms` : 'failed'
@@ -106,26 +98,17 @@ export class Http {
 
       const problem = parseJson(text)
       const code = (problem as { code?: unknown } | undefined)?.code
-      const retryAfterMs = retryAfter(response.headers.get('Retry-After'))
       const error = new QontextApiError(response.status, problem, {
         outcomeUnknown:
           spec.safety !== 'read' && (response.status >= 500 || code === 'idempotency_conflict'),
         idempotencyKey,
-        retryAfterMs,
+        retryAfterMs: parseRetryAfter(response.headers.get('Retry-After')),
       })
-      const wait = retryAfterMs ?? backoff(attempt)
-      if (!canRetry || wait > MAX_WAIT_MS || !isRetryable(error, spec.safety)) throw error
+      const wait = canRetry ? retryDelay(spec.safety, attempt, error) : undefined
+      if (wait === undefined) throw error
       await sleep(wait, spec.signal)
     }
   }
-}
-
-function isRetryable(error: QontextApiError, safety: Safety): boolean {
-  if (safety === 'write') return false
-  if (safety === 'read') return error.status === 429 || error.status >= 500
-  // Qontext stores 5xx responses against the key, so repeating a 500 only replays it.
-  // A new key could create a duplicate. 503 carries Retry-After and is safe with the same key.
-  return error.status === 503 || error.status === 429 || error.code === 'idempotency_conflict'
 }
 
 function quoteKey(key: string): string {
@@ -143,18 +126,6 @@ function parseJson(text: string): unknown {
   } catch {
     return undefined
   }
-}
-
-function backoff(attempt: number): number {
-  const ceiling = Math.min(500 * 2 ** attempt, 8_000)
-  return ceiling / 2 + Math.random() * (ceiling / 2)
-}
-
-function retryAfter(header: string | null): number | undefined {
-  if (!header) return undefined
-  const seconds = Number(header)
-  const ms = Number.isFinite(seconds) ? seconds * 1000 : Date.parse(header) - Date.now()
-  return Number.isNaN(ms) ? undefined : Math.max(ms, 0)
 }
 
 function sleep(ms: number, signal?: AbortSignal): Promise<void> {

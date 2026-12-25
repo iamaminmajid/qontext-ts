@@ -18,8 +18,10 @@ Tests run against `test/mock.ts`, a local copy of the documented API behaviour. 
 
 | Path | |
 | --- | --- |
-| `src/http.ts` | Requests, retries, timeouts |
-| `src/client.ts` | Public methods |
+| `src/http.ts` | Sending requests, timeouts, turning failures into errors |
+| `src/retry.ts` | What gets retried, and after how long |
+| `src/client.ts` | The `Qontext` class, which ties it together |
+| `src/resources/` | Public methods, one file per resource |
 | `openapi.json` | Qontext's own spec, unedited |
 | `src/generated.ts` | Types generated from the spec. Don't edit it. |
 | `src/types.ts` | Public type names, built on the generated ones |

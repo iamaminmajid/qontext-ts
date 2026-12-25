@@ -173,3 +173,10 @@ test('redirects are errors', async () => {
   mock.faults.push({ match: 'POST /v1/files', status: 301, code: 'moved' })
   await assert.rejects(q.files.create({ path: '/a.md', content: '' }), { status: 301 })
 })
+
+test('unsupported options cannot replace the request', async () => {
+  const options = { body: { path: '/wrong.md', content: '' }, method: 'DELETE', idempotencyKey: 'mine' }
+  const file = await q.files.create({ path: '/right.md', content: '' }, options)
+  assert.equal(file.path, '/right.md')
+  assert.equal(mock.requests[0]?.key, '"mine"')
+})

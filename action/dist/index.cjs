@@ -50,8 +50,32 @@ var QontextConnectionError = class extends QontextError {
   }
 };
 
-// src/http.ts
+// src/retry.ts
 var MAX_WAIT_MS = 6e4;
+function retryDelay(safety, attempt, error) {
+  if (safety === "write") return void 0;
+  if (!error) return backoff(attempt);
+  if (!isTransient(error, safety)) return void 0;
+  const wait = error.retryAfterMs ?? backoff(attempt);
+  return wait > MAX_WAIT_MS ? void 0 : wait;
+}
+function isTransient({ status, code }, safety) {
+  if (status === 429 || status === 503) return true;
+  if (safety === "read") return status >= 500;
+  return code === "idempotency_conflict";
+}
+function backoff(attempt) {
+  const ceiling = Math.min(500 * 2 ** attempt, 8e3);
+  return ceiling / 2 + Math.random() * (ceiling / 2);
+}
+function parseRetryAfter(header) {
+  if (!header) return void 0;
+  const seconds = Number(header);
+  const ms = Number.isFinite(seconds) ? seconds * 1e3 : Date.parse(header) - Date.now();
+  return Number.isNaN(ms) ? void 0 : Math.max(ms, 0);
+}
+
+// src/http.ts
 var Http = class {
   #apiKey;
   #baseUrl;
@@ -103,8 +127,9 @@ var Http = class {
         text = await response.text();
       } catch (cause) {
         spec.signal?.throwIfAborted();
-        if (canRetry && spec.safety !== "write") {
-          await sleep(backoff(attempt), spec.signal);
+        const wait2 = canRetry ? retryDelay(spec.safety, attempt) : void 0;
+        if (wait2 !== void 0) {
+          await sleep(wait2, spec.signal);
           continue;
         }
         const reason = timeout.aborted ? `timed out after ${this.#timeoutMs}ms` : "failed";
@@ -123,23 +148,17 @@ var Http = class {
       }
       const problem = parseJson(text);
       const code = problem?.code;
-      const retryAfterMs = retryAfter(response.headers.get("Retry-After"));
       const error = new QontextApiError(response.status, problem, {
         outcomeUnknown: spec.safety !== "read" && (response.status >= 500 || code === "idempotency_conflict"),
         idempotencyKey,
-        retryAfterMs
+        retryAfterMs: parseRetryAfter(response.headers.get("Retry-After"))
       });
-      const wait = retryAfterMs ?? backoff(attempt);
-      if (!canRetry || wait > MAX_WAIT_MS || !isRetryable(error, spec.safety)) throw error;
+      const wait = canRetry ? retryDelay(spec.safety, attempt, error) : void 0;
+      if (wait === void 0) throw error;
       await sleep(wait, spec.signal);
     }
   }
 };
-function isRetryable(error, safety) {
-  if (safety === "write") return false;
-  if (safety === "read") return error.status === 429 || error.status >= 500;
-  return error.status === 503 || error.status === 429 || error.code === "idempotency_conflict";
-}
 function quoteKey(key) {
   if (!/^[\x20-\x7e]{1,255}$/.test(key) || /["\\]/.test(key)) {
     throw new QontextError(
@@ -155,16 +174,6 @@ function parseJson(text) {
     return void 0;
   }
 }
-function backoff(attempt) {
-  const ceiling = Math.min(500 * 2 ** attempt, 8e3);
-  return ceiling / 2 + Math.random() * (ceiling / 2);
-}
-function retryAfter(header) {
-  if (!header) return void 0;
-  const seconds = Number(header);
-  const ms = Number.isFinite(seconds) ? seconds * 1e3 : Date.parse(header) - Date.now();
-  return Number.isNaN(ms) ? void 0 : Math.max(ms, 0);
-}
 function sleep(ms, signal) {
   return new Promise((resolve, reject) => {
     const onAbort = () => {
@@ -179,18 +188,7 @@ function sleep(ms, signal) {
   });
 }
 
-// src/client.ts
-var Qontext = class {
-  files;
-  folders;
-  search;
-  constructor(options = {}) {
-    const http = new Http(options);
-    this.files = new Files(http);
-    this.folders = new Folders(http);
-    this.search = new Search(http);
-  }
-};
+// src/resources/collection.ts
 var Collection = class {
   http;
   root;
@@ -261,6 +259,8 @@ var Collection = class {
     return response.body;
   }
 };
+
+// src/resources/files.ts
 var Files = class extends Collection {
   constructor(http) {
     super(http, "/files");
@@ -286,7 +286,8 @@ var Files = class extends Collection {
       path: this.root,
       safety: "keyed",
       body: params,
-      ...options
+      idempotencyKey: options.idempotencyKey,
+      signal: options.signal
     });
     return body;
   }
@@ -320,6 +321,8 @@ var Files = class extends Collection {
     return this.patch(id, { protected: value }, options);
   }
 };
+
+// src/resources/folders.ts
 var Folders = class extends Collection {
   constructor(http) {
     super(http, "/folders");
@@ -340,7 +343,8 @@ var Folders = class extends Collection {
       path: this.root,
       safety: "keyed",
       body: params,
-      ...options
+      idempotencyKey: options.idempotencyKey,
+      signal: options.signal
     });
     return body;
   }
@@ -355,6 +359,8 @@ var Folders = class extends Collection {
     });
   }
 };
+
+// src/resources/search.ts
 var Search = class {
   #http;
   constructor(http) {
@@ -385,6 +391,19 @@ var Search = class {
       signal: options.signal
     });
     return body.data;
+  }
+};
+
+// src/client.ts
+var Qontext = class {
+  files;
+  folders;
+  search;
+  constructor(options = {}) {
+    const http = new Http(options);
+    this.files = new Files(http);
+    this.folders = new Folders(http);
+    this.search = new Search(http);
   }
 };
 
