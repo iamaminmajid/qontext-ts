@@ -1,4 +1,4 @@
-# qontext-ts
+# TypeScript SDK for Qontext.ai (Unofficial)
 
 [![npm](https://img.shields.io/npm/v/qontext-ts)](https://www.npmjs.com/package/qontext-ts)
 [![CI](https://github.com/iamaminmajid/qontext-ts/actions/workflows/ci.yml/badge.svg)](https://github.com/iamaminmajid/qontext-ts/actions/workflows/ci.yml)
